@@ -190,12 +190,12 @@
     <p class="lede">How Ugo moves from one Raspberry Pi to a three-node Proxmox and Kubernetes
       platform that keeps running when any one machine fails, phase by phase, in the order the
       runbook runs them.</p>
-    <div class="progress" aria-label="Runbook progress: phases 1 to 5 done, phase 6 next, phases 7 to 11 in repo">
+    <div class="progress" aria-label="Runbook progress: phases 1 to 8 done, phase 10 rehearsed with cutover next, phases 9 and 11 after cutover">
       <span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span>
-      <span class="next"></span><span></span><span></span><span></span><span></span><span></span>
+      <span class="done"></span><span class="done"></span><span class="done"></span><span></span><span class="next"></span><span></span>
     </div>
-    <div class="progress-label">Phases 1–5 done on hardware &middot; 6 next &middot; 7–11 written, in repo</div>
-    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-11-04 &middot; private addresses masked</div>
+    <div class="progress-label">Phases 1–8 done &middot; 10 rehearsed, cutover 18 Dec &middot; 9 and 11 after cutover</div>
+    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-12-18 &middot; private addresses masked</div>
   </div>
 </header>
 
@@ -227,8 +227,8 @@
   <section class="block" id="overview">
     <h2 style="font-size:22px;margin-bottom:10px;">What the cluster is for</h2>
     <p class="purpose">
-      Today Ugo runs on one Raspberry Pi 5 under docker-compose, with every scheduled job in one
-      process, so one failure takes it offline. The target is three Dell OptiPlex 7050 Micro
+      Until the cutover on 18 December 2026, Ugo runs on one Raspberry Pi 5 under docker-compose,
+      with every scheduled job in one process, so one failure takes it offline. The target is three Dell OptiPlex 7050 Micro
       nodes running a Proxmox cluster, one Ubuntu VM per node, and those three VMs forming one
       k3s cluster. The design rule behind every phase: <b>every stateful piece (etcd, Postgres,
       Redis, Longhorn) keeps exactly one member per physical node.</b> Lose any one machine and
@@ -239,14 +239,14 @@
     <div class="diagram-wrap">
 <pre class="mermaid">
 flowchart LR
-    subgraph Done["Done on hardware"]
-      P1[01 BIOS] --> P2[02 Proxmox install] --> P3[03 Proxmox cluster] --> P4[04 VMs] --> P5[05 k3s + kube-vip]
+    subgraph Done["Done"]
+      P1[01 BIOS] --> P2[02 Proxmox install] --> P3[03 Proxmox cluster] --> P4[04 VMs] --> P5[05 k3s + kube-vip] --> P6[06 Platform services] --> P7[07 App changes] --> P8[08 App on the cluster]
     end
-    P5 --> P6[06 Platform services]
-    subgraph Repo["Written, in repo"]
-      P7[07 App changes] --> P8[08 K8s manifests] --> P9[09 CI/CD] --> P10[10 Migration] --> P11[11 Backups + day-2]
+    P8 --> P10[10 Rehearsed, cutover 18 Dec]
+    subgraph After["After cutover"]
+      P9[09 Automatic deploys] --> P11[11 Backups + failure tests]
     end
-    P6 --> P7
+    P10 --> P9
 </pre>
     </div>
     <div class="table-wrap">
@@ -512,7 +512,7 @@ flowchart LR
   <section class="block" id="phase-6">
     <div class="job-head">
       <span class="job-num">06</span><h2>Platform services</h2>
-      <span class="status-pill next">next to run</span>
+      <span class="status-pill done">done &middot; 11 Nov</span>
     </div>
     <span class="file-tag">infra/cluster/06-install-platform.sh</span><span class="file-tag">infra/k8s/platform/</span>
     <p class="purpose">Installs six services in a fixed order: networking and storage first, so the databases have IPs and volumes to land on. The script prints each check to run before moving on.</p>
@@ -534,13 +534,19 @@ flowchart LR
       <tr><td>kube-prometheus</td><td class="mono">monitoring-values.yaml</td><td>5 Gi, 7 days of metrics, alerts by email via Resend</td></tr>
     </table>
     </div>
+    <div class="note">
+      Running versions: Postgres 18.6 on a current Debian image, Redis 8.10.1, every Prometheus target
+      up and alert email delivered end to end. Found later, on the first app deploy: Sentinel had never
+      been given the Redis password, so it couldn't fail over. Fixed on 8 December and checked with
+      <code>SENTINEL ckquorum</code>.
+    </div>
   </section>
 
   <!-- ─────────── Phase 7 ─────────── -->
   <section class="block" id="phase-7">
     <div class="job-head">
       <span class="job-num">07</span><h2>App changes and images</h2>
-      <span class="status-pill repo">in repo</span>
+      <span class="status-pill done">done &middot; 25 Nov</span>
     </div>
     <span class="file-tag">api/main.py</span><span class="file-tag">infra/redis_client.py</span><span class="file-tag">infra/jobs.py</span>
     <p class="purpose">Makes the app safe to run as three copies.</p>
@@ -550,10 +556,12 @@ flowchart LR
       <li>Read the real client IP from <code>CF-Connecting-IP</code> for rate limiting.</li>
       <li>Deduplicate Stripe and Resend webhook events in a <code>processed_events</code> table.</li>
       <li>Replace the APScheduler process with five CronJobs that take a Redis lock.</li>
-      <li>Build non-root, multi-arch images.</li>
+      <li>Build non-root amd64 images in GitHub Actions, only on a manual run from <code>main</code> or a version tag.</li>
     </ol>
     <div class="note">
-      Without the lock, three API replicas would run every scheduled job three times.
+      Without the lock, three API replicas would run every scheduled job three times. The images
+      were first built for amd64 and arm64; the arm64 half ran under emulation for four hours, so
+      builds are now amd64 only, with a 30-minute timeout.
     </div>
   </section>
 
@@ -561,10 +569,10 @@ flowchart LR
   <section class="block" id="phase-8">
     <div class="job-head">
       <span class="job-num">08</span><h2>Kubernetes manifests</h2>
-      <span class="status-pill repo">in repo</span>
+      <span class="status-pill done">done &middot; 9 Dec</span>
     </div>
     <span class="file-tag">infra/k8s/app/</span>
-    <p class="purpose">One <code>kubectl apply -k</code> surface for the whole app. This is the first time the app faces the internet.</p>
+    <p class="purpose">One <code>kubectl apply -k</code> surface for the whole app. Since 9 December the app runs on the cluster (three API and three web pods, all ready), with the scheduled jobs paused and no public hostname until cutover.</p>
     <div class="table-wrap">
     <table class="codemap">
       <tr><th>Workload</th><th>Copies</th><th>Note</th></tr>
@@ -578,8 +586,11 @@ flowchart LR
     </table>
     </div>
     <div class="note warn">
-      Gate before Phase 8: Proxmox TOTP and a personal admin user. Rolling updates use
-      <code>maxSurge: 0</code>; with three nodes and one pod per node, a surge pod would have nowhere to go.
+      The gate before Phase 8, Proxmox TOTP and a personal admin user, was done on 25 November.
+      The first deploy found four manifest problems, all fixed in the repo: image tags not replaced,
+      non-root containers without a numeric user, Neo4j reading Kubernetes service variables as
+      settings, and a missing webhook secret. Rolling updates use <code>maxSurge: 0</code>; with three
+      nodes and one pod per node, a surge pod would have nowhere to go.
     </div>
   </section>
 
@@ -587,17 +598,19 @@ flowchart LR
   <section class="block" id="phase-9">
     <div class="job-head">
       <span class="job-num">09</span><h2>CI/CD pipeline</h2>
-      <span class="status-pill repo">in repo</span>
+      <span class="status-pill repo">after cutover</span>
     </div>
     <span class="file-tag">.github/workflows/ci.yml</span>
-    <p class="purpose">Every push to <code>main</code> ships, or rolls back. Pull requests stop after Test.</p>
+    <p class="purpose">Every push runs the tests. Images are built, and later deployed, only on a manual run from <code>main</code> or a version tag, started by the repo owner. Deploys stay switched off until the <code>ugo-lan</code> runner exists, so the cutover uses a manual deploy.</p>
     <div class="diagram-label">Workflow</div>
     <div class="diagram-wrap">
 <pre class="mermaid">
 flowchart LR
-    A[Test<br/>pytest, lint, frontend build] --> B[Images<br/>amd64 + arm64 to GHCR]
-    B --> G{{Reviewer approval<br/>production env}}
-    G --> C[Deploy<br/>migrate Job, apply manifests]
+    A[Test<br/>pytest, lint, frontend build] --> G{{Repo owner +<br/>manual run or version tag}}
+    G --> B[Images<br/>amd64 to GHCR]
+    B --> H{{Deploys switched on}}
+    H --> C
+    C[Deploy<br/>migrate Job, apply manifests]
     C --> D[Smoke test<br/>Playwright on public URL]
     D -->|Pass| E[Done]
     D -->|Fail| F[Rollback]
@@ -613,13 +626,18 @@ flowchart LR
       <tr><td class="fn mono">rollback</td><td>ugo-lan runner</td><td>Only if the smoke test fails</td></tr>
     </table>
     </div>
+    <div class="note">
+      The plan was a reviewer-approval step on a GitHub "production" environment. The account is
+      on GitHub Free, which has no environments for private repos, so the owner and trigger checks
+      above replace it. This gate is already in <code>ci.yml</code>.
+    </div>
   </section>
 
   <!-- ─────────── Phase 10 ─────────── -->
   <section class="block" id="phase-10">
     <div class="job-head">
       <span class="job-num">10</span><h2>Migration and cutover</h2>
-      <span class="status-pill repo">in repo</span>
+      <span class="status-pill next">rehearsed &middot; cutover 18 Dec</span>
       <span class="schedule-badge">~30 min window</span>
     </div>
     <span class="file-tag">infra/migration/</span>
@@ -643,13 +661,31 @@ flowchart TD
       Redis is not migrated; people sign in again with a magic link. CronJobs are switched on by a
       git commit, not <code>kubectl patch</code>, because CI re-applies manifests on every push.
     </div>
+    <div class="diagram-label">Rehearsal, 15–17 December</div>
+    <div class="table-wrap">
+    <table class="codemap">
+      <tr><th>Step</th><th>Time</th><th>Note</th></tr>
+      <tr><td>Dump on the Pi</td><td class="num">18 s</td><td>134 MB</td></tr>
+      <tr><td>Copy to a cluster node</td><td class="num">3 s</td><td>Streaming straight into the database pod timed out, so the restore now goes through a node</td></tr>
+      <tr><td>Restore</td><td class="num">23 s</td><td>One transaction, stops on the first error</td></tr>
+      <tr><td>Migrations</td><td class="num">6 s</td><td>Row counts matched</td></tr>
+    </table>
+    </div>
+    <div class="note warn">
+      Neo4j has been down on the Pi, so about 2,100 relation-extraction batches were waiting, and
+      their results expire 29 days after they're sent. A one-off run during the rehearsal loaded
+      them into the cluster's Neo4j (87,634 relations), which is why the cutover is now rather than
+      later. The rehearsal also found that two web pages were being cached at build time, which
+      fails on read-only containers; they now render on every request, and the build fails if a page
+      that calls the API is cached.
+    </div>
   </section>
 
   <!-- ─────────── Phase 11 ─────────── -->
   <section class="block" id="phase-11">
     <div class="job-head">
       <span class="job-num">11</span><h2>Backups and day-2 operations</h2>
-      <span class="status-pill repo">in repo</span>
+      <span class="status-pill repo">after cutover</span>
     </div>
     <span class="file-tag">infra/cluster/11-restore-drill.sh</span><span class="file-tag">infra/cluster/11-monthly-maintenance.sh</span>
     <p class="purpose">Off-site backups inside R2's 10 GB free tier, which lasts about three years at today's 239 MB, then deliberate failure tests before go-live.</p>
@@ -696,18 +732,26 @@ flowchart LR
 
   <!-- ─────────── Open items ─────────── -->
   <section class="block" id="open">
-    <h2 style="font-size:22px;margin-bottom:16px;">Open items before go-live</h2>
-    <p class="purpose">None of these can be done from the repo; each is a manual step on the Pi, in Proxmox or in GitHub.</p>
+    <h2 style="font-size:22px;margin-bottom:16px;">Open items</h2>
+    <p class="purpose">Manual steps on the Pi, in Proxmox, Cloudflare, Stripe or GitHub. Done items stay listed so the record is complete.</p>
     <div class="table-wrap">
     <table class="codemap">
       <tr><th>When</th><th>What</th></tr>
-      <tr><td><span class="status-pill next">now</span></td><td>Restart <code>ugo-scheduler</code> on the Pi to keep relation batches</td></tr>
+      <tr><td><span class="status-pill next">cutover</span></td><td>Stripe keys and webhook secret in the cluster secrets, from the same test sandbox as the Pro prices</td></tr>
+      <tr><td><span class="status-pill next">cutover</span></td><td>Real Resend webhook signing secret in place of the placeholder</td></tr>
+      <tr><td><span class="status-pill next">cutover</span></td><td>Rotate the Pi's Postgres, Redis and Neo4j passwords (new ones ready in the password manager)</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>One-time PIN sign-in for Cloudflare Access</td></tr>
+      <tr><td><span class="status-pill repo">Phase 9</span></td><td>Provision the <code>ugo-lan</code> runner VM, switch deploys on, first tagged release</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Alert when Sentinel loses sight of the Redis master</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Move CI actions off Node 20</td></tr>
+      <tr><td><span class="status-pill repo">Phase 11</span></td><td>Restore drill and failure tests; recheck the R2 budget when the database reaches 500 MB</td></tr>
       <tr><td><span class="status-pill repo">any time</span></td><td>Proxmox email notifications for fencing and replication</td></tr>
-      <tr><td><span class="status-pill next">before Phase 8</span></td><td>TOTP for root and a personal Proxmox admin user</td></tr>
-      <tr><td><span class="status-pill repo">Phase 9</span></td><td>Provision the <code>ugo-lan</code> runner VM on pve1</td></tr>
-      <tr><td><span class="status-pill repo">first deploy</span></td><td>Required reviewers on the GitHub production environment</td></tr>
-      <tr><td><span class="status-pill repo">first deploy</span></td><td>Confirm Redis Sentinel accepts the Redis password</td></tr>
-      <tr><td><span class="status-pill repo">cutover</span></td><td>Rotate the Pi's Postgres, Redis and Neo4j passwords</td></tr>
+      <tr><td><span class="status-pill repo">+14 days</span></td><td>After 14 stable days: the Pi becomes a cold spare and old secrets are removed</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 25 Nov</span></td><td>TOTP for root and a personal Proxmox admin user</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 25 Nov</span></td><td>Router DHCP pool moved clear of the cluster's fixed addresses</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 8 Dec</span></td><td>Redis Sentinel given the Redis password; failover quorum checked</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 12 Dec</span></td><td>Deploy gate in CI: repo owner plus a manual run or version tag (replaces required reviewers, which GitHub Free lacks)</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 16 Dec</span></td><td>Relation backlog loaded into the cluster's Neo4j before it expired</td></tr>
     </table>
     </div>
   </section>
@@ -725,14 +769,14 @@ flowchart LR
       <tr><td>07 &middot; App changes</td><td class="mono">api/main.py, infra/redis_client.py, infra/jobs.py, Dockerfile</td></tr>
       <tr><td>08 &middot; Manifests</td><td class="mono">infra/k8s/app/</td></tr>
       <tr><td>09 &middot; CI/CD</td><td class="mono">.github/workflows/ci.yml</td></tr>
-      <tr><td>10 &middot; Migration</td><td class="mono">infra/migration/</td></tr>
+      <tr><td>10 &middot; Migration</td><td class="mono">infra/migration/, docs/stages/stage-6-ha-infrastructure.md (cutover checklist)</td></tr>
       <tr><td>11 &middot; Day-2</td><td class="mono">infra/cluster/11-restore-drill.sh, 11-monthly-maintenance.sh</td></tr>
     </table>
     </div>
   </section>
 
   <footer>
-    Built from the Ugo HA cluster runbook and the repo as of 2026-11-04. Private network
+    Built from the Ugo HA cluster runbook and the repo as of 2026-12-18. Private network
     addresses and the internal domain are deliberately left out of this page.
     <br><br>
     Companion page: <a href="../">About Ugo Intelligence</a>
