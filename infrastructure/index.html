@@ -190,12 +190,12 @@
     <p class="lede">How Ugo moves from one Raspberry Pi to a three-node Proxmox and Kubernetes
       platform that keeps running when any one machine fails, phase by phase, in the order the
       runbook runs them.</p>
-    <div class="progress" aria-label="Runbook progress: phases 1 to 8 done, phase 10 rehearsed with cutover next, phases 9 and 11 after cutover">
+    <div class="progress" aria-label="Runbook progress: phases 1 to 8 done, phase 10 cut over on 22 December with the morning check pending, phases 9 and 11 next">
       <span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span>
       <span class="done"></span><span class="done"></span><span class="done"></span><span></span><span class="next"></span><span></span>
     </div>
-    <div class="progress-label">Phases 1–8 done &middot; 10 rehearsed, cutover 18 Dec &middot; 9 and 11 after cutover</div>
-    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-12-18 &middot; private addresses masked</div>
+    <div class="progress-label">Phases 1–8 done &middot; 10 cut over 22 Dec, morning check pending &middot; 9 and 11 next</div>
+    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-12-23 &middot; private addresses masked</div>
   </div>
 </header>
 
@@ -227,8 +227,9 @@
   <section class="block" id="overview">
     <h2 style="font-size:22px;margin-bottom:10px;">What the cluster is for</h2>
     <p class="purpose">
-      Until the cutover on 18 December 2026, Ugo runs on one Raspberry Pi 5 under docker-compose,
-      with every scheduled job in one process, so one failure takes it offline. The target is three Dell OptiPlex 7050 Micro
+      Until the cutover on 22 December 2026, Ugo ran on one Raspberry Pi 5 under docker-compose,
+      with every scheduled job in one process, so one failure took it offline. Since then it runs
+      on the cluster, and the Pi is kept intact for 14 days as a fallback. The target is three Dell OptiPlex 7050 Micro
       nodes running a Proxmox cluster, one Ubuntu VM per node, and those three VMs forming one
       k3s cluster. The design rule behind every phase: <b>every stateful piece (etcd, Postgres,
       Redis, Longhorn) keeps exactly one member per physical node.</b> Lose any one machine and
@@ -242,8 +243,8 @@ flowchart LR
     subgraph Done["Done"]
       P1[01 BIOS] --> P2[02 Proxmox install] --> P3[03 Proxmox cluster] --> P4[04 VMs] --> P5[05 k3s + kube-vip] --> P6[06 Platform services] --> P7[07 App changes] --> P8[08 App on the cluster]
     end
-    P8 --> P10[10 Rehearsed, cutover 18 Dec]
-    subgraph After["After cutover"]
+    P8 --> P10[10 Cut over 22 Dec]
+    subgraph After["Next"]
       P9[09 Automatic deploys] --> P11[11 Backups + failure tests]
     end
     P10 --> P9
@@ -572,14 +573,14 @@ flowchart LR
       <span class="status-pill done">done &middot; 9 Dec</span>
     </div>
     <span class="file-tag">infra/k8s/app/</span>
-    <p class="purpose">One <code>kubectl apply -k</code> surface for the whole app. Since 9 December the app runs on the cluster (three API and three web pods, all ready), with the scheduled jobs paused and no public hostname until cutover.</p>
+    <p class="purpose">One <code>kubectl apply -k</code> surface for the whole app. Since 9 December the app runs on the cluster (three API and three web pods, all ready). It has served the public site and run the scheduled jobs since the cutover on 22 December.</p>
     <div class="table-wrap">
     <table class="codemap">
       <tr><th>Workload</th><th>Copies</th><th>Note</th></tr>
       <tr><td class="fn mono">ugo-api</td><td class="num">3</td><td>Disruption budget, probes on /healthz and /readyz</td></tr>
       <tr><td class="fn mono">ugo-web</td><td class="num">3</td><td>One per node</td></tr>
       <tr><td class="fn mono">cloudflared</td><td class="num">2</td><td>No open ports at home</td></tr>
-      <tr><td class="fn mono">CronJobs</td><td class="num">5</td><td>Shipped with <code>suspend: true</code> until cutover</td></tr>
+      <tr><td class="fn mono">CronJobs</td><td class="num">5</td><td>Paused until cutover; switched on 22 Dec</td></tr>
       <tr><td class="fn mono">migrate Job</td><td class="num">1</td><td>Runs before each rollout</td></tr>
       <tr><td class="fn mono">Neo4j</td><td class="num">1</td><td>5 Gi, backed up</td></tr>
       <tr><td class="fn mono">NetworkPolicy</td><td>–</td><td>Default deny</td></tr>
@@ -601,7 +602,7 @@ flowchart LR
       <span class="status-pill repo">after cutover</span>
     </div>
     <span class="file-tag">.github/workflows/ci.yml</span>
-    <p class="purpose">Every push runs the tests. Images are built, and later deployed, only on a manual run from <code>main</code> or a version tag, started by the repo owner. Deploys stay switched off until the <code>ugo-lan</code> runner exists, so the cutover uses a manual deploy.</p>
+    <p class="purpose">Every push runs the tests. Images are built, and later deployed, only on a manual run from <code>main</code> or a version tag, started by the repo owner. Deploys stay switched off until the <code>ugo-lan</code> runner exists, so the cutover used a manual deploy.</p>
     <div class="diagram-label">Workflow</div>
     <div class="diagram-wrap">
 <pre class="mermaid">
@@ -637,7 +638,7 @@ flowchart LR
   <section class="block" id="phase-10">
     <div class="job-head">
       <span class="job-num">10</span><h2>Migration and cutover</h2>
-      <span class="status-pill next">rehearsed &middot; cutover 18 Dec</span>
+      <span class="status-pill next">cut over 22 Dec &middot; morning check</span>
       <span class="schedule-badge">~30 min window</span>
     </div>
     <span class="file-tag">infra/migration/</span>
@@ -658,8 +659,10 @@ flowchart TD
 </pre>
     </div>
     <div class="note">
-      Redis is not migrated; people sign in again with a magic link. CronJobs are switched on by a
-      git commit, not <code>kubectl patch</code>, because CI re-applies manifests on every push.
+      Redis is not migrated; people sign in again with a magic link. Until Phase 9, deploys are
+      manual and render the manifests from the repo, so the CronJobs were switched on by hand at
+      cutover and the same change was committed right after, keeping the next deploy from pausing
+      them again.
     </div>
     <div class="diagram-label">Rehearsal, 15–17 December</div>
     <div class="table-wrap">
@@ -678,6 +681,28 @@ flowchart TD
       later. The rehearsal also found that two web pages were being cached at build time, which
       fails on read-only containers; they now render on every request, and the build fails if a page
       that calls the API is cached.
+    </div>
+    <div class="diagram-label">Cutover, 22 December</div>
+    <div class="table-wrap">
+    <table class="codemap">
+      <tr><th>Step</th><th>Result</th></tr>
+      <tr><td>First attempt, 19 Dec</td><td>Rolled back: the public hostname moved before the data was restored, so the site showed an empty database. The checklist now moves hostnames only after every earlier step passes</td></tr>
+      <tr><td>Stop the Pi, final dump</td><td>146 MB</td></tr>
+      <tr><td>Rotate the Pi's passwords</td><td>Done, so a rollback still works with the new ones</td></tr>
+      <tr><td>Restore, migrate, compare</td><td>Restore 22 s; all 8 tables matched exactly (165,784 articles, 107 briefs)</td></tr>
+      <tr><td>Move the public hostnames</td><td>Site served the 22 December brief from the cluster; the Pi's tunnel is off</td></tr>
+      <tr><td>Payment and email webhooks</td><td>New endpoints and secrets; a test checkout was delivered and processed</td></tr>
+      <tr><td>Switch on the scheduled jobs</td><td>All 5; relation backlog 936 &rarr; 51 pending, Neo4j 90,821 relations</td></tr>
+      <tr><td>Morning check, 23 Dec</td><td>Pending: the 04:00 UTC brief runs and is delivered from the cluster</td></tr>
+    </table>
+    </div>
+    <div class="note warn">
+      The first cluster runs exposed a bug that predated the cutover: one article held a long signed
+      download link, the entity extractor read parts of it as names, and the longest overflowed its
+      database column. Enrichment takes the oldest article first, so every run failed on that article,
+      on the Pi from 16 December and on the cluster after cutover. Fixed the same night: such
+      fragments are now dropped, and one bad article can no longer stop a run. The backlog of about
+      9,600 unprocessed articles clears in roughly a day, oldest first.
     </div>
   </section>
 
@@ -737,9 +762,10 @@ flowchart LR
     <div class="table-wrap">
     <table class="codemap">
       <tr><th>When</th><th>What</th></tr>
-      <tr><td><span class="status-pill next">cutover</span></td><td>Stripe keys and webhook secret in the cluster secrets, from the same test sandbox as the Pro prices</td></tr>
-      <tr><td><span class="status-pill next">cutover</span></td><td>Real Resend webhook signing secret in place of the placeholder</td></tr>
-      <tr><td><span class="status-pill next">cutover</span></td><td>Rotate the Pi's Postgres, Redis and Neo4j passwords (new ones ready in the password manager)</td></tr>
+      <tr><td><span class="status-pill next">23 Dec</span></td><td>Morning check: the first brief from the cluster is delivered; then Phase 10 is marked done</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Alert when a scheduled job fails (the enrichment failure went unnoticed for six days)</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Remove the link and markup fragments already stored as entities</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Stripe live mode: same products and lookup keys, live keys in the cluster secrets</td></tr>
       <tr><td><span class="status-pill repo">after cutover</span></td><td>One-time PIN sign-in for Cloudflare Access</td></tr>
       <tr><td><span class="status-pill repo">Phase 9</span></td><td>Provision the <code>ugo-lan</code> runner VM, switch deploys on, first tagged release</td></tr>
       <tr><td><span class="status-pill repo">after cutover</span></td><td>Alert when Sentinel loses sight of the Redis master</td></tr>
@@ -752,6 +778,10 @@ flowchart LR
       <tr><td><span class="status-pill done">done &middot; 8 Dec</span></td><td>Redis Sentinel given the Redis password; failover quorum checked</td></tr>
       <tr><td><span class="status-pill done">done &middot; 12 Dec</span></td><td>Deploy gate in CI: repo owner plus a manual run or version tag (replaces required reviewers, which GitHub Free lacks)</td></tr>
       <tr><td><span class="status-pill done">done &middot; 16 Dec</span></td><td>Relation backlog loaded into the cluster's Neo4j before it expired</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Stripe keys and webhook secret in the cluster secrets, from the same test sandbox as the Pro prices</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Real Resend webhook signing secret in place of the placeholder</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Rotate the Pi's Postgres, Redis and Neo4j passwords</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Cutover: database moved, public hostnames on the cluster, scheduled jobs on</td></tr>
     </table>
     </div>
   </section>
@@ -776,7 +806,7 @@ flowchart LR
   </section>
 
   <footer>
-    Built from the Ugo HA cluster runbook and the repo as of 2026-12-18. Private network
+    Built from the Ugo HA cluster runbook and the repo as of 2026-12-23. Private network
     addresses and the internal domain are deliberately left out of this page.
     <br><br>
     Companion page: <a href="../">About Ugo Intelligence</a>
