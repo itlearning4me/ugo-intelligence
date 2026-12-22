@@ -239,15 +239,20 @@
     <div class="diagram-label">The eleven phases</div>
     <div class="diagram-wrap">
 <pre class="mermaid">
-flowchart LR
-    subgraph Done["Done"]
-      P1[01 BIOS] --> P2[02 Proxmox install] --> P3[03 Proxmox cluster] --> P4[04 VMs] --> P5[05 k3s + kube-vip] --> P6[06 Platform services] --> P7[07 App changes] --> P8[08 App on the cluster]
+flowchart TB
+    subgraph Hardware["Done: machines and cluster"]
+      direction LR
+      P1[01 BIOS] --> P2[02 Proxmox install] --> P3[03 Proxmox cluster] --> P4[04 VMs]
     end
-    P8 --> P10[10 Cut over 22 Dec]
-    subgraph After["Next"]
+    subgraph Platform["Done: platform and app"]
+      direction LR
+      P5[05 k3s + kube-vip] --> P6[06 Platform services] --> P7[07 App changes] --> P8[08 App on the cluster]
+    end
+    subgraph Later["Next"]
+      direction LR
       P9[09 Automatic deploys] --> P11[11 Backups + failure tests]
     end
-    P10 --> P9
+    Hardware --> Platform --> P10[10 Cut over 22 Dec] --> Later
 </pre>
     </div>
     <div class="table-wrap">
