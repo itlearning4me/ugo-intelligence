@@ -604,10 +604,10 @@ flowchart LR
   <section class="block" id="phase-9">
     <div class="job-head">
       <span class="job-num">09</span><h2>CI/CD pipeline</h2>
-      <span class="status-pill repo">after cutover</span>
+      <span class="status-pill next">next</span>
     </div>
     <span class="file-tag">.github/workflows/ci.yml</span>
-    <p class="purpose">Every push runs the tests. Images are built, and later deployed, only on a manual run from <code>main</code> or a version tag, started by the repo owner. Deploys stay switched off until the <code>ugo-lan</code> runner exists, so the cutover used a manual deploy.</p>
+    <p class="purpose">Every push runs the tests. Images are built, and later deployed, only on a manual run from <code>main</code> or a version tag, started by the repo owner. Deploys stay switched off until the <code>ugo-lan</code> runner exists, so the cutover and every deploy since have been manual.</p>
     <div class="diagram-label">Workflow</div>
     <div class="diagram-wrap">
 <pre class="mermaid">
@@ -725,7 +725,7 @@ flowchart TD
   <section class="block" id="phase-11">
     <div class="job-head">
       <span class="job-num">11</span><h2>Backups and day-2 operations</h2>
-      <span class="status-pill repo">after cutover</span>
+      <span class="status-pill next">next</span>
     </div>
     <span class="file-tag">infra/cluster/11-restore-drill.sh</span><span class="file-tag">infra/cluster/11-monthly-maintenance.sh</span>
     <p class="purpose">Off-site backups inside R2's 10 GB free tier, which lasts about three years at today's 239 MB, then deliberate failure tests before go-live.</p>
