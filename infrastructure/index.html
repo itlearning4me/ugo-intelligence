@@ -190,12 +190,12 @@
     <p class="lede">How Ugo moves from one Raspberry Pi to a three-node Proxmox and Kubernetes
       platform that keeps running when any one machine fails, phase by phase, in the order the
       runbook runs them.</p>
-    <div class="progress" aria-label="Runbook progress: phases 1 to 8 done, phase 10 cut over on 22 December with the morning check pending, phases 9 and 11 next">
+    <div class="progress" aria-label="Runbook progress: phases 1 to 8 and 10 done, cut over on 22 December; phases 9 and 11 next">
       <span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span>
-      <span class="done"></span><span class="done"></span><span class="done"></span><span></span><span class="next"></span><span></span>
+      <span class="done"></span><span class="done"></span><span class="done"></span><span class="next"></span><span class="done"></span><span></span>
     </div>
-    <div class="progress-label">Phases 1–8 done &middot; 10 cut over 22 Dec, morning check pending &middot; 9 and 11 next</div>
-    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-12-23 &middot; private addresses masked</div>
+    <div class="progress-label">Phases 1–8 and 10 done &middot; cut over 22 Dec &middot; 9 and 11 next</div>
+    <div class="meta">Runbook Phases 1–11 &middot; status as of 2026-12-29 &middot; private addresses masked</div>
   </div>
 </header>
 
@@ -252,7 +252,7 @@ flowchart TB
       direction LR
       P9[09 Automatic deploys] --> P11[11 Backups + failure tests]
     end
-    Hardware --> Platform --> P10[10 Cut over 22 Dec] --> Later
+    Hardware --> Platform --> P10[10 Done: cut over 22 Dec] --> Later
 </pre>
     </div>
     <div class="table-wrap">
@@ -284,7 +284,7 @@ flowchart LR
     CF --> T
     subgraph K3S["k3s cluster &middot; 3 nodes"]
       T[cloudflared &times;2] --> APP[API &times;3 + web &times;3]
-      CJ[CronJobs &times;5<br/>Redis-locked]
+      CJ[CronJobs &times;6<br/>Redis-locked]
       APP --> PG[(Postgres 18<br/>CNPG &times;3)]
       APP --> RD[(Redis<br/>3 + 3 Sentinel)]
       APP --> NEO[(Neo4j)]
@@ -585,7 +585,7 @@ flowchart LR
       <tr><td class="fn mono">ugo-api</td><td class="num">3</td><td>Disruption budget, probes on /healthz and /readyz</td></tr>
       <tr><td class="fn mono">ugo-web</td><td class="num">3</td><td>One per node</td></tr>
       <tr><td class="fn mono">cloudflared</td><td class="num">2</td><td>No open ports at home</td></tr>
-      <tr><td class="fn mono">CronJobs</td><td class="num">5</td><td>Paused until cutover; switched on 22 Dec</td></tr>
+      <tr><td class="fn mono">CronJobs</td><td class="num">7</td><td>The 5 pipeline jobs, switched on at cutover on 22 Dec; vector retention, daily since 23 Dec; and a dry-run template that never runs on its own</td></tr>
       <tr><td class="fn mono">migrate Job</td><td class="num">1</td><td>Runs before each rollout</td></tr>
       <tr><td class="fn mono">Neo4j</td><td class="num">1</td><td>5 Gi, backed up</td></tr>
       <tr><td class="fn mono">NetworkPolicy</td><td>–</td><td>Default deny</td></tr>
@@ -643,7 +643,7 @@ flowchart LR
   <section class="block" id="phase-10">
     <div class="job-head">
       <span class="job-num">10</span><h2>Migration and cutover</h2>
-      <span class="status-pill next">cut over 22 Dec &middot; morning check</span>
+      <span class="status-pill done">done &middot; 22 Dec</span>
       <span class="schedule-badge">~30 min window</span>
     </div>
     <span class="file-tag">infra/migration/</span>
@@ -698,7 +698,7 @@ flowchart TD
       <tr><td>Move the public hostnames</td><td>Site served the 22 December brief from the cluster; the Pi's tunnel is off</td></tr>
       <tr><td>Payment and email webhooks</td><td>New endpoints and secrets; a test checkout was delivered and processed</td></tr>
       <tr><td>Switch on the scheduled jobs</td><td>All 5; relation backlog 936 &rarr; 51 pending, Neo4j 90,821 relations</td></tr>
-      <tr><td>Morning check, 23 Dec</td><td>Pending: the 04:00 UTC brief runs and is delivered from the cluster</td></tr>
+      <tr><td>Morning check, 23 Dec</td><td>The 04:00 UTC brief ran on the cluster; Phase 10 closed</td></tr>
     </table>
     </div>
     <div class="note warn">
@@ -708,6 +708,16 @@ flowchart TD
       on the Pi from 16 December and on the cluster after cutover. Fixed the same night: such
       fragments are now dropped, and one bad article can no longer stop a run. The backlog of about
       9,600 unprocessed articles clears in roughly a day, oldest first.
+    </div>
+    <div class="note warn">
+      A day later the vector store filled up. Each article is stored as a 3,072-number vector of
+      about 12.7 KB, and the free plan allows 2 GB, which was reached at about 157,000 articles.
+      Every enrichment run then failed at the last step after paying for classification and
+      embeddings, and the same articles were paid for again five minutes later. Now a vector-store
+      failure no longer fails the run, and a daily job keeps only the last 60 days of vectors (about
+      1.3 GB). Article rows are never deleted, only their vectors. Pinecone kept writes paused until
+      its storage meter caught up, so enrichment was off from 23 to 29 December and the backlog of
+      about 15,000 articles clears at roughly 360 an hour. Next: move the vectors into Postgres.
     </div>
   </section>
 
@@ -767,8 +777,9 @@ flowchart LR
     <div class="table-wrap">
     <table class="codemap">
       <tr><th>When</th><th>What</th></tr>
-      <tr><td><span class="status-pill next">23 Dec</span></td><td>Morning check: the first brief from the cluster is delivered; then Phase 10 is marked done</td></tr>
-      <tr><td><span class="status-pill repo">after cutover</span></td><td>Alert when a scheduled job fails (the enrichment failure went unnoticed for six days)</td></tr>
+            <tr><td><span class="status-pill next">now</span></td><td>Watch the enrichment catch-up (about 15,000 articles on 29 Dec) and the AI and Pinecone usage</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Alert when a scheduled job fails, and on unusual AI spend (the enrichment failure went unnoticed for six days)</td></tr>
+      <tr><td><span class="status-pill repo">after cutover</span></td><td>Move article vectors from Pinecone into Postgres (pgvector), removing the 2 GB limit</td></tr>
       <tr><td><span class="status-pill repo">after cutover</span></td><td>Remove the link and markup fragments already stored as entities</td></tr>
       <tr><td><span class="status-pill repo">after cutover</span></td><td>Stripe live mode: same products and lookup keys, live keys in the cluster secrets</td></tr>
       <tr><td><span class="status-pill repo">after cutover</span></td><td>One-time PIN sign-in for Cloudflare Access</td></tr>
@@ -777,7 +788,7 @@ flowchart LR
       <tr><td><span class="status-pill repo">after cutover</span></td><td>Move CI actions off Node 20</td></tr>
       <tr><td><span class="status-pill repo">Phase 11</span></td><td>Restore drill and failure tests; recheck the R2 budget when the database reaches 500 MB</td></tr>
       <tr><td><span class="status-pill repo">any time</span></td><td>Proxmox email notifications for fencing and replication</td></tr>
-      <tr><td><span class="status-pill repo">+14 days</span></td><td>After 14 stable days: the Pi becomes a cold spare and old secrets are removed</td></tr>
+      <tr><td><span class="status-pill repo">from 5 Jan</span></td><td>After 14 stable days: the Pi becomes a cold spare and old secrets are removed</td></tr>
       <tr><td><span class="status-pill done">done &middot; 25 Nov</span></td><td>TOTP for root and a personal Proxmox admin user</td></tr>
       <tr><td><span class="status-pill done">done &middot; 25 Nov</span></td><td>Router DHCP pool moved clear of the cluster's fixed addresses</td></tr>
       <tr><td><span class="status-pill done">done &middot; 8 Dec</span></td><td>Redis Sentinel given the Redis password; failover quorum checked</td></tr>
@@ -787,6 +798,8 @@ flowchart LR
       <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Real Resend webhook signing secret in place of the placeholder</td></tr>
       <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Rotate the Pi's Postgres, Redis and Neo4j passwords</td></tr>
       <tr><td><span class="status-pill done">done &middot; 22 Dec</span></td><td>Cutover: database moved, public hostnames on the cluster, scheduled jobs on</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 23 Dec</span></td><td>Morning check: first brief from the cluster; Phase 10 closed</td></tr>
+      <tr><td><span class="status-pill done">done &middot; 29 Dec</span></td><td>Vector store back under its limit with 60-day retention; enrichment running again; every relation batch collected before the 29-day expiry</td></tr>
     </table>
     </div>
   </section>
@@ -811,7 +824,7 @@ flowchart LR
   </section>
 
   <footer>
-    Built from the Ugo HA cluster runbook and the repo as of 2026-12-23. Private network
+    Built from the Ugo HA cluster runbook and the repo as of 2026-12-29. Private network
     addresses and the internal domain are deliberately left out of this page.
     <br><br>
     Companion page: <a href="../">About Ugo Intelligence</a>
